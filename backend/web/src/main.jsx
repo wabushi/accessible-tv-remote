@@ -26,6 +26,7 @@ function RemoteButton({ command, onSend, children, className = '', disabled = fa
 
 function App() {
   const [status, setStatus] = React.useState({ text: 'Ready when you are', kind: 'ready' });
+  const [clearing, setClearing] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [padMode, setPadMode] = React.useState('directions');
   const [devices, setDevices] = React.useState([]);
@@ -142,6 +143,29 @@ function App() {
     const timer = window.setInterval(refreshDevices, 1500);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  async function clearQueue() {
+    setClearing(true);
+    try {
+      const response = await fetch('/api/queue/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Please try again');
+      happyLocked.current = false;
+      setHappySeconds(0);
+      const message = result.cleared
+        ? `Cleared ${result.cleared} pending ${result.cleared === 1 ? 'press' : 'presses'}`
+        : 'All queues empty';
+      setStatus({ text: result.playback_stopped ? `Playback stopped. ${message}` : message, kind: 'success' });
+    } catch (error) {
+      setStatus({ text: `Could not clear queues. ${error.message}`, kind: 'error' });
+    } finally {
+      setClearing(false);
+    }
+  }
 
   async function sendKey(key) {
     if (!selectedDeviceId) return;
@@ -271,7 +295,7 @@ function App() {
   const hotCommand = isHotDevice && extraKeys.find((command) => command.key === 'HOT');
   const homeCommand = extraKeys.find((command) => command.key === homeKey);
   const mediaRecordCommand = extraKeys.find((command) => command.key === 'MEDIA_RECORD');
-  const remoteDisabled = !selectedDeviceId || sending;
+  const remoteDisabled = !selectedDeviceId || sending || clearing;
   return (
     <main className="remote-shell">
       <header className="device-header">
@@ -303,9 +327,15 @@ function App() {
       </header>
 
       <section id="remote-panel" role="tabpanel" aria-labelledby={selectedDevice ? `tab-${selectedDevice.device_id}` : undefined}>
-        <p className={`status status-${status.kind}`} role="status" aria-live="polite">
-          <span className="status-dot" aria-hidden="true" />{selectedDevice ? status.text : 'Flash and connect an ESP32 to register a remote'}
-        </p>
+        <div className="queue-controls">
+          <p className={`status status-${status.kind}`} role="status" aria-live="polite">
+            <span className="status-dot" aria-hidden="true" />{selectedDevice || status.kind !== 'ready' ? status.text : 'Flash and connect an ESP32 to register a remote'}
+          </p>
+          <button type="button" className="clear-queue" onClick={clearQueue} disabled={clearing || sending}
+            aria-label="Clear queue for all remotes and stop playback" title="Clear pending presses on all remotes and stop playback">
+            {clearing ? 'Clearing…' : 'Clear queue'}
+          </button>
+        </div>
 
         <section className="controls" aria-label="Navigation controls">
         <div className="pad-switcher">
@@ -364,7 +394,7 @@ function App() {
         </section>
 
         <section className="happy-section" aria-label="Happy button">
-        <button type="button" className="happy-button" aria-label={happySeconds ? `Playing recording, ${happySeconds} seconds remaining` : 'Play recorded actions'} onClick={() => setConfirmAction('playback')} disabled={!recordingLoaded || happySeconds > 0 || !recordedActions.length}>
+        <button type="button" className="happy-button" aria-label={happySeconds ? `Playing recording, ${happySeconds} seconds remaining` : 'Play recorded actions'} onClick={() => setConfirmAction('playback')} disabled={clearing || !recordingLoaded || happySeconds > 0 || !recordedActions.length}>
           <img src="/Happy.png" alt="Happy" />
           {happySeconds > 0 && <span className="happy-timer" aria-hidden="true">
             <svg viewBox="0 0 100 100"><circle className="timer-track" cx="50" cy="50" r="45" /><circle className="timer-progress" cx="50" cy="50" r="45" style={{ strokeDashoffset: `${283 * (1 - happySeconds / 60)}` }} /></svg>

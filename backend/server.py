@@ -194,19 +194,19 @@ devices = {}
 # Each interface is the Bluetooth identity a remote presents; the report map and key definitions are shared (standard
 # keyboard, consumer and system-control reports). Android picks its key layout by USB vendor/product ID:
 #   xiaomi        -> the Xiaomi remote's IDs, so a Xiaomi TV applies its own layout for that remote
-#   hot_streamer  -> neutral IDs, so a stock Android TV box falls back to its standard Generic.kl
+#   hot_streamer  -> the HOT TALK remote's IDs (0x0217/0x0001, captured with remote-sniffer), so the HOT box applies
+#                    its own layout for that remote (expected to turn F8 into the HOT button)
 INTERFACES = {
     "xiaomi": {"label": "Xiaomi", "vid": None, "pid": None,   # None: use the profile in keys.json / DEFAULT_PROFILE
                 "description": "Presents itself as the Xiaomi TV remote, so a Xiaomi TV applies its own key layout."},
-    "hot_streamer": {"label": "HOT Streamer", "vid": 0xCAFE, "pid": 0x4004,
-                     "description": "Generic Android TV keyboard; the box uses its standard key layout."},
+    "hot_streamer": {"label": "HOT Streamer", "vid": 0x0217, "pid": 0x0001,
+                     "description": "Presents itself as the HOT TALK remote, so the HOT box applies its own key layout."},
 }
 DEFAULT_INTERFACE = "xiaomi"
 recorded_actions = []
 lock = threading.Lock()
 queue_changed = threading.Condition(lock)
-playback_lock = threading.Lock()
-playback_active = False
+active_playback = None  # Unique token per run, protected by the queue lock.
 WEB_ROOT = Path(__file__).resolve().parent / "web" / "dist"
 
 try:
@@ -427,10 +427,21 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(200, {"deleted": True, "device_id": device_id})
 
     def do_POST(self):
+        global active_playback
         path = unquote(urlsplit(self.path).path)
         body = self.read_json()
         if not isinstance(body, dict):
             return self.send_json(400, {"error": "expected a JSON object"})
+        if path == "/api/queue/clear":
+            with queue_changed:
+                cleared = sum(len(queue) for queue in queues.values())
+                for queue in queues.values():
+                    queue.clear()
+                stopped = active_playback is not None
+                active_playback = None
+                queue_changed.notify_all()
+            return self.send_json(200, {"cleared": cleared, "playback_stopped": stopped})
+
         if path == "/api/recording":
             actions = body.get("commands")
             if not isinstance(actions, list) or len(actions) > 100:
@@ -489,12 +500,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not valid_key(key):
                     return self.send_json(400, {"error": f"unsupported key in action {index}"})
                 validated.append({"device_id": target, "key": key})
-            global playback_active
-            with playback_lock:
-                if playback_active:
+            with lock:
+                if active_playback is not None:
                     return self.send_json(409, {"error": "a recorded sequence is already playing"})
-                playback_active = True
-            threading.Thread(target=play_recording, args=(validated,), daemon=True).start()
+                active_playback = token = object()
+            threading.Thread(target=play_recording, args=(validated, token), daemon=True).start()
             return self.send_json(202, {"started": True, "actions": len(validated)})
 
         if path == "/api/poll":
@@ -588,14 +598,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"error": "not found"})
 
 
-def play_recording(actions):
+def play_recording(actions, token):
     """Deliver one action at a time, waiting for its ESP32 acknowledgement."""
-    global playback_active
+    global active_playback
     try:
         for action in actions:
             command = make_command(action["key"])
             deadline = time.monotonic() + 20
             with queue_changed:
+                if active_playback is not token:
+                    return
                 queue = queues.setdefault(action["device_id"], deque())
                 queue.append(command)
                 queue_changed.notify_all()
@@ -611,8 +623,9 @@ def play_recording(actions):
                     queue_changed.wait(remaining)
             time.sleep(0.15)
     finally:
-        with playback_lock:
-            playback_active = False
+        with lock:
+            if active_playback is token:
+                active_playback = None
 
 
 if __name__ == "__main__":

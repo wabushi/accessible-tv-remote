@@ -29,7 +29,12 @@ button { font: inherit; }
 .device-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #66747d; }
 .device-dot.online { background: #71d9a6; box-shadow: 0 0 8px #71d9a655; }
 .device-empty { display: inline-flex; align-items: center; min-height: 42px; padding: 0 4px; color: var(--muted); font-size: .85rem; }
-.status { min-height: 40px; display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 0 14px; border: 1px solid #30404b; border-radius: 12px; color: #c4cdd2; font-size: .83rem; }
+.queue-controls { display: flex; gap: 8px; margin-bottom: 14px; }
+.clear-queue { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid #536673; border-radius: 12px; background: #1a252e; color: #f1f5f7; font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.clear-queue:hover { background: #2a3a45; }
+.clear-queue:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.clear-queue:disabled { opacity: .6; cursor: default; }
+.status { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; margin: 0; padding: 0 14px; border: 1px solid #30404b; border-radius: 12px; color: #c4cdd2; font-size: .83rem; }
 .status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
 .status-busy .status-dot { background: #f1bd58; animation: pulse 1s infinite alternate; }
 .status-success .status-dot { background: #71d9a6; }
