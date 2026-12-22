@@ -3,6 +3,7 @@
   "keys": [
     { "key": "HID_TV", "label": "HID_TV", "symbol": "⌂", "group": "home", "hid": { "page": "consumer", "usage": "0x223" } },
     { "key": "HID_HOT", "label": "HID_HOT", "symbol": "⌂", "group": "home", "hid": { "page": "consumer", "usage": "0x223" } },
+    { "key": "HOT", "label": "HOT", "symbol": "HOT", "group": "arrowpad", "hid": { "page": "keyboard", "usage": "0x41" } },
     { "key": "MEDIA_RECORD", "label": "Media Record", "symbol": "●", "group": "arrowpad", "hid": { "page": "consumer", "usage": "0xB2" } }
   ]
 }

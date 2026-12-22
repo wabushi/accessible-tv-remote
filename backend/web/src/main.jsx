@@ -266,7 +266,9 @@ function App() {
   const xiaomiBack = { key: 'BACK_XIAOMI', label: 'Xiaomi Back (usage F1)' };
   const selectedDevice = devices.find((device) => device.device_id === selectedDeviceId);
   const selectedDeviceName = `${selectedDevice?.name || ''} ${selectedDevice?.device_id || ''}`.toUpperCase();
-  const homeKey = selectedDeviceName.includes('HOT') ? 'HID_HOT' : 'HID_TV';
+  const isHotDevice = selectedDeviceName.includes('HOT');
+  const homeKey = isHotDevice ? 'HID_HOT' : 'HID_TV';
+  const hotCommand = isHotDevice && extraKeys.find((command) => command.key === 'HOT');
   const homeCommand = extraKeys.find((command) => command.key === homeKey);
   const mediaRecordCommand = extraKeys.find((command) => command.key === 'MEDIA_RECORD');
   const remoteDisabled = !selectedDeviceId || sending;
@@ -334,6 +336,7 @@ function App() {
                 <span className="record-dot" aria-hidden="true" />{recording ? 'Stop' : 'Record'}
                 <span className="recording-count">{recordedActions.length} {recordedActions.length === 1 ? 'action' : 'actions'}</span>
               </button>
+              {hotCommand && <RemoteButton command={hotCommand} onSend={sendKey} className="hot-button" disabled={remoteDisabled}>{hotCommand.label}</RemoteButton>}
             </div>
           ) : (
             <div className="number-pad shared-pad" aria-labelledby="pad-heading">
